@@ -1,6 +1,6 @@
 services:
   rit-emailverify:
-    image: ghcr.io/skt3623/rit-emailverify:latest
+    image: ghcr.io/skt3623/rit-email-verification-bot:latest
     # Uncomment to build locally instead of pulling from GHCR:
     # build: .
     container_name: rit-emailverify
