@@ -1,0 +1,35 @@
+services:
+  rit-emailverify:
+    image: ghcr.io/skt3623/rit-emailverify:latest
+    # Uncomment to build locally instead of pulling from GHCR:
+    # build: .
+    container_name: rit-emailverify
+    restart: unless-stopped
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    init: true
+    # Leave commented out if Nginx Proxy Manager reaches http://emailverify:8181 via `proxy`.
+    # Uncomment only if you need local host access:
+    # ports:
+    #   - "127.0.0.1:8181:8181"
+    env_file:
+      - .env
+    environment:
+      DB_PATH: /app/data/verify.db
+    volumes:
+      - verify-data:/app/data
+    extra_hosts:
+      - "mail.yourdomain.tld:host-gateway"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - proxy
+
+volumes:
+  verify-data:
+
+networks:
+  proxy:
+    external: true
