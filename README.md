@@ -5,10 +5,12 @@
 <br />
 <p align="center">
   <a><img src="images/emailbot.png" alt="EmailBot" width="128" height="128" title="EmailBot"></a>
-  <h3 align="center">RIT Discord Email Verify</h3>
+  <h3 align="center">RIT Discord Email Verification Bot</h3>
   <p align="center">
     A lightweight, multi-server Email Verification Bot for RIT Discord servers<br />
     <a href="https://catgirlboobs.gay/projects.html/">🌐 Website</a>
+    &nbsp;·&nbsp;
+    <a href="https://firstdonoharm.dev/version/3/0/full.html"><img src="https://img.shields.io/static/v1?label=Hippocratic%20License&message=HL3-FULL&labelColor=5e2751&color=bc8c3d" alt="Hippocratic License HL3-FULL"></a>
   </p>
 </p>
 
