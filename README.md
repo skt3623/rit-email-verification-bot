@@ -1,16 +1,29 @@
+<!-- PROJECT LOGO -->
+<br />
+<p align="center">
+<a><img src="images/emailbot.png" alt="EmailBot" width="128" height="128" title="EmailBot"></a>
+  <h3 align="center">RIT Discord Email Verify</h3>
+  <p align="center">
+    A Email Verification Bot for RIT Discord servers<br />
+    <a href="https://catgirlboobs.gay/projects.html/">🌐 Website</a>
+<br>---
+
+
 [![Hippocratic License HL3-FULL](https://img.shields.io/static/v1?label=Hippocratic%20License&message=HL3-FULL&labelColor=5e2751&color=bc8c3d)](https://firstdonoharm.dev/version/3/0/full.html)
+
 
 # RIT Email Verify
 
-A lightweight, self-hosted Discord verification bot built exclusively for Rochester Institute of Technology email addresses (`@rit.edu`, `@g.rit.edu`, and `@mail.rit.edu`). Designed to run via Docker alongside a local [Mailcow](https://mailcow.email/) instance.
+A lightweight, self-hosted, multi-server Discord verification bot built exclusively for Rochester Institute of Technology email addresses (`@rit.edu`, `@g.rit.edu`, and `@mail.rit.edu`). Designed to run via Docker alongside a local [Mailcow](https://mailcow.email/) instance.
 
 ## Features
 
-- **RIT-only validation & deduplication:** Accepts `@rit.edu`, `@g.rit.edu`, and `@mail.rit.edu` emails, and does not permit duplication of said emails.
+- **Multi-server support:** Configure roles and log channels per server via `/verify-setup`. Students can verify across multiple RIT servers while remaining blocked from reusing the same email on multiple Discord accounts within a single server.
+- **RIT-only validation & deduplication:** Accepts `@rit.edu`, `@g.rit.edu`, and `@mail.rit.edu` emails, and does not permit duplication of said emails within a server.
 - **Privacy-first storage:** Only hashes are stored by the server, not plaintext emails.
 - **Persistent verification UI:** Discord embed that survives bot restarts without reposting.
-- **Abuse & rate controls:** 6-digit verification codes, 15-minute expiration, 5 maximum attempts, and a 60-second resend cooldown.
-- **Role lifecycle handling:** Automatically assigns the unverified role on join (optional), removes it upon verification, and restores the verified role if a previously verified member rejoins.
+- **Abuse & rate controls:** 6-digit verification codes, 15-minute expiration, 5 maximum attempts, a global 60-second per-user resend cooldown across servers, and RIT-only restriction on `/testmail`.
+- **Role lifecycle handling:** Automatically assigns a server's unverified role on join (optional), removes it upon verification, and restores the verified role if a previously verified member rejoins.
 - **Local Mailcow SMTP:** Authenticates over `STARTTLS` (`587`) or `SMTPS` (`465`) so Mailcow's Rspamd DKIM-signs every outgoing code.
 
 ---
@@ -25,7 +38,7 @@ A lightweight, self-hosted Discord verification bot built exclusively for Roches
    - `View Channels`
    - `Send Messages`
    - `Embed Links`
-4. Invite the bot to your server and drag its role **above** both the Verified and Unverified roles in **Server Settings → Roles**.
+4. Invite the bot to each server and drag its role **above** both the Verified and Unverified roles in **Server Settings → Roles**.
 
 ### 2. Mailcow Setup
 1. Create a dedicated mailbox in Mailcow (e.g., `verify@yourdomain.tld`).
@@ -47,7 +60,7 @@ A lightweight, self-hosted Discord verification bot built exclusively for Roches
    python3 -c "import secrets; print(secrets.token_hex(32))"
    ```
 
-3. Edit `.env` with your Discord IDs, pepper, and Mailcow credentials, and update `mail.yourdomain.tld` in `docker-compose.yaml` under `extra_hosts` to match your Mailcow FQDN.
+3. Edit `.env` with your Discord bot token, pepper, and Mailcow credentials, and update `mail.yourdomain.tld` in `docker-compose.yaml` under `extra_hosts` to match your Mailcow FQDN.
 
 4. Start the container:
    ```bash
@@ -56,19 +69,17 @@ A lightweight, self-hosted Discord verification bot built exclusively for Roches
    docker compose logs -f
    ```
 
-5. In Discord, verify SMTP delivery with `/testmail yourname@rit.edu`, then post the verification panel with `/verify-panel`.
+5. In each Discord server, run `/verify-setup` to configure the server's roles and optional log channel, confirm SMTP delivery with `/testmail yourname@rit.edu`, and post the verification panel with `/verify-panel`.
 
 ---
 
 ## Configuration
 
+Server-specific roles and log channels are stored in SQLite via `/verify-setup`, so `.env` only holds global bot and Mailcow settings.
+
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
 | `DISCORD_TOKEN` | Yes | — | Discord bot token |
-| `GUILD_ID` | Yes | — | Target Discord server ID |
-| `VERIFIED_ROLE_ID` | Yes | — | Role granted after verification |
-| `UNVERIFIED_ROLE_ID` | No | *(empty)* | Role assigned on join and removed on verification |
-| `LOG_CHANNEL_ID` | No | *(empty)* | Text channel ID for verification audit logs |
 | `EMAIL_HASH_PEPPER` | Yes | — | 64-char hex secret for HMAC-SHA256 email hashing |
 | `SMTP_HOST` | Yes | — | Mailcow FQDN (e.g., `mail.yourdomain.tld`) |
 | `SMTP_PORT` | No | `587` | SMTP port (`587` for STARTTLS, `465` for SMTPS) |
@@ -82,15 +93,16 @@ A lightweight, self-hosted Discord verification bot built exclusively for Roches
 
 ## Admin Slash Commands
 
-All commands require the **Manage Roles** permission.
+Commands sync globally across every server the bot joins.
 
-| Command | Description |
-| --- | --- |
-| `/verify-panel [channel]` | Post the persistent **Verify RIT Email** embed and button (defaults to current channel). |
-| `/manual-verify <member>` | Manually mark a member as verified and assign their role without an email. |
-| `/unverify <member>` | Remove a member's database record and verified role (re-applies unverified role if configured). |
-| `/testmail <email>` | Send a test verification email (`000000`) via Mailcow to confirm SMTP and DKIM delivery. |
-| `/verify-status` | Display total verified count, allowed domains, configured roles, and SMTP host. |
+| Command | Permission | Description |
+| --- | --- | --- |
+| `/verify-setup <verified_role> [unverified_role] [log_channel]` | Manage Server | Configure or update this server's verified role, optional unverified role, and optional log channel. |
+| `/verify-panel [channel]` | Manage Server | Post the persistent **Verify RIT Email** embed and button (defaults to current channel). |
+| `/testmail <email>` | Manage Server | Send a test verification email (`000000`) to an RIT address via Mailcow to confirm SMTP and DKIM delivery. |
+| `/manual-verify <member>` | Manage Roles | Manually mark a member as verified in this server and assign their role without an email. |
+| `/unverify <member>` | Manage Roles | Remove a member's database record for this server and update their roles. |
+| `/verify-status` | Manage Roles | Display this server's verified count, allowed domains, and configured roles/log channel. |
 
 ---
 
@@ -113,3 +125,4 @@ python3 bot.py
 - **TLS certificate mismatch:** Set `SMTP_HOST` to your Mailcow FQDN (not `localhost` or an IP) and keep the matching `extra_hosts` entry in `docker-compose.yaml`.
 - **SQLite permission error on bind mounts:** The container runs as UID/GID `10001`. If replacing the named volume with `./data:/app/data`, run `mkdir -p data && chown -R 10001:10001 data` first.
 - **Role assignment fails:** Confirm the bot's role sits higher than both the Verified and Unverified roles in Discord's role hierarchy.
+- **Upgrading from a single-server deployment:** Remove any old `verify.db` created with the single-server schema (which lacked `guild_id`), and clear previously synced guild-scoped commands if duplicate slash commands appear.
