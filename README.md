@@ -258,13 +258,13 @@ Server-specific roles and log channels are stored in SQLite via `/verify-setup`,
 - **Lars Kaesberg** - [GitHub](https://github.com/lkaesberg)
 
 ### Python Rewrite & RIT Maintainer
-- **S. Katelyn** - [Website](https://catgirlboobs.gay)
+- **S. Katelyn** - [GitHub](https://github.com/skt3623] and [Website](https://catgirlboobs.gay)
 
 ---
 
 ## 📜 License
 
-EmailVerify is free software licensed under the [complete hippocratic license](https://firstdonoharm.dev/version/3/0/full.html)
+The RIT Email Verification Bot is free software licensed under the [complete hippocratic license](https://firstdonoharm.dev/version/3/0/full.html)
 
 The original upstream project is available at
 <https://github.com/lkaesberg/EmailVerify>.
