@@ -18,6 +18,12 @@ from dotenv import load_dotenv
 from db import Database, GuildConfig
 from mailer import Mailer
 
+import base64
+import csv
+import io
+from datetime import datetime, timezone
+from cryptography.fernet import Fernet, InvalidToken
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -96,6 +102,19 @@ def parse_rit_email(raw: str) -> tuple[str, str] | None:
 def hash_email(canonical_email: str, pepper: bytes) -> str:
     return hmac.new(pepper, canonical_email.encode("utf-8"), hashlib.sha256).hexdigest()
 
+def make_fernet(pepper: bytes) -> Fernet:
+    key = base64.urlsafe_b64encode(
+        hashlib.sha256(b"rit-verify-email-enc-v1:" + pepper).digest()
+    )
+    return Fernet(key)
+
+
+def sanitize_csv_cell(value: str) -> str:
+    """Prevent spreadsheet formula injection on untrusted Discord usernames."""
+    if value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{value}"
+    return value
+
 
 class CodeModal(discord.ui.Modal, title="Enter Verification Code"):
     code_input = discord.ui.TextInput(
@@ -162,7 +181,10 @@ class CodeModal(discord.ui.Modal, title="Enter Verification Code"):
 
         try:
             await self.bot.db.record_verification(
-                interaction.guild.id, interaction.user.id, challenge.email_hash
+                interaction.guild.id,
+                interaction.user.id,
+                challenge.email_hash,
+                email_enc=self.bot.encrypt_email(challenge.send_to),
             )
         except aiosqlite.IntegrityError:
             self.bot.pending.pop(key, None)
@@ -384,10 +406,23 @@ class VerifyBot(commands.Bot):
             sender=config.smtp_from,
             use_tls=config.smtp_use_tls,
         )
+        self.fernet = make_fernet(config.pepper)
         # Keyed by (guild_id, user_id) so verifying in multiple servers won't collide
         self.pending: dict[tuple[int, int], PendingChallenge] = {}
         # Global per-user cooldown across all guilds to protect Mailcow reputation
         self.last_mail_sent: dict[int, float] = {}
+    
+    def encrypt_email(self, email: str) -> str:
+        return self.fernet.encrypt(email.encode("utf-8")).decode("ascii")
+
+    def decrypt_email(self, token: str | None) -> str | None:
+        if not token:
+            return None
+        try:
+            return self.fernet.decrypt(token.encode("ascii")).decode("utf-8")
+        except InvalidToken:
+            log.warning("Failed to decrypt stored email (check EMAIL_HASH_PEPPER)")
+            return "[decryption failed]"
 
     def mail_cooldown_remaining(self, user_id: int) -> int:
         last = self.last_mail_sent.get(user_id)
@@ -733,6 +768,97 @@ async def verify_status(interaction: discord.Interaction) -> None:
         f"{f'<@&{guild_cfg.unverified_role_id}>' if guild_cfg.unverified_role_id else 'Disabled'}\n"
         f"**Log channel:** "
         f"{f'<#{guild_cfg.log_channel_id}>' if guild_cfg.log_channel_id else 'Disabled'}",
+        ephemeral=True,
+    )
+
+@bot.tree.command(
+    name="verify-lookup",
+    description="Check if a user is verified and view their RIT email.",
+)
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_roles=True)
+@app_commands.describe(user="The Discord member or user ID to look up.")
+async def verify_lookup(interaction: discord.Interaction, user: discord.User) -> None:
+    if interaction.guild is None:
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    record = await bot.db.get_verification(interaction.guild.id, user.id)
+    if record is None:
+        await interaction.followup.send(
+            f"{user.mention} (`{user.id}`) is **not verified** in this server.",
+            ephemeral=True,
+        )
+        return
+
+    email = bot.decrypt_email(record.email_enc)
+    if email:
+        email_display = f"`{email}`"
+    elif record.verified_by is not None:
+        email_display = "*None (manually verified)*"
+    else:
+        email_display = "*Unavailable (verified before email storage was enabled)*"
+
+    lines = [
+        f"**User:** {user.mention} (`{user.id}`)",
+        "**Status:** Verified",
+        f"**Email:** {email_display}",
+        f"**Verified at:** <t:{record.verified_at}:F>",
+    ]
+    if record.verified_by is not None:
+        lines.append(f"**Verified by:** <@{record.verified_by}> (`{record.verified_by}`)")
+
+    await interaction.followup.send("\n".join(lines), ephemeral=True)
+
+
+@bot.tree.command(
+    name="verify-export",
+    description="Export all verified user/email pairs for this server as a CSV.",
+)
+@app_commands.guild_only()
+@app_commands.default_permissions(manage_guild=True)
+async def verify_export(interaction: discord.Interaction) -> None:
+    if interaction.guild is None:
+        return
+
+    await interaction.response.defer(ephemeral=True)
+    records = await bot.db.list_verifications(interaction.guild.id)
+    if not records:
+        await interaction.followup.send(
+            "No verified users found for this server.",
+            ephemeral=True,
+        )
+        return
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["user_id", "username", "email", "verified_at_utc", "verified_by"])
+
+    for rec in records:
+        member = interaction.guild.get_member(rec.user_id)
+        username = sanitize_csv_cell(str(member)) if member else ""
+        email = bot.decrypt_email(rec.email_enc) or ""
+        verified_at = datetime.fromtimestamp(rec.verified_at, tz=timezone.utc).isoformat()
+        verified_by = str(rec.verified_by) if rec.verified_by is not None else ""
+        writer.writerow([str(rec.user_id), username, email, verified_at, verified_by])
+
+    csv_bytes = buf.getvalue().encode("utf-8")
+    file = discord.File(
+        io.BytesIO(csv_bytes),
+        filename=f"verified-{interaction.guild.id}.csv",
+    )
+
+    guild_cfg = await bot.db.get_guild_config(interaction.guild.id)
+    if guild_cfg is not None:
+        await bot.log_event(
+            interaction.guild,
+            guild_cfg,
+            f"{interaction.user.mention} (`{interaction.user.id}`) exported {len(records)} verified user record(s).",
+        )
+
+    await interaction.followup.send(
+        f"Exported **{len(records)}** verified user record(s).",
+        file=file,
         ephemeral=True,
     )
 
