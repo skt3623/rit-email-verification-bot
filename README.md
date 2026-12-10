@@ -52,7 +52,7 @@ This bot verifies that a Discord user owns an official Rochester Institute of Te
 - **Local Mailcow SMTP:** Authenticates over `STARTTLS` (`587`) or `SMTPS` (`465`) so Mailcow's Rspamd DKIM-signs outgoing verification emails.
 
 ### How it works:
-1. User clicks the **Verify RIT Email** button in your verification channel
+1. User clicks the **Verify RIT Email** or runs `/verify` button in your verification channel
 2. A modal asks for their RIT email address
 3. A 6-digit verification code is sent to their email (with **Enter Code** and **Resend Code** buttons)
 4. User enters the code to receive the server's verified role
@@ -83,7 +83,7 @@ Use this link to invite the bot to your server:
 2. **Configure your server**: run `/verify-setup verified_role:@Verified` (optionally adding `unverified_role` and `log_channel`).
 3. **Test email delivery**: run `/testmail yourname@rit.edu` to confirm codes reach your RIT inbox cleanly.
 4. **Post the verification button**: run `/verify-panel` in your verification channel.
-5. Done! Members can now verify themselves by clicking the button.
+5. Done! Members can now verify themselves by clicking the button or by running `verify`.
 
 ---
 
@@ -99,6 +99,7 @@ Regular members verify directly using the **Verify RIT Email** button posted by 
 | `/verify-setup <verified_role> [unverified_role] [log_channel]` | Configure or update this server's verified role, optional unverified role, and optional log channel |
 | `/verify-panel [channel]` | Post the persistent **Verify RIT Email** embed and button (defaults to the current channel) |
 | `/testmail <email>` | Send a test verification code (`000000`) to an RIT address to verify Mailcow SMTP delivery |
+| `/verify <email>`  | Enables a member to verify through command | 
 
 ### 🛡️ Moderation & Status
 *Requires **Manage Roles** permission.*
