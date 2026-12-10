@@ -45,7 +45,7 @@ This bot verifies that a Discord user owns an official Rochester Institute of Te
 
 ### Key Capabilities
 - **RIT-only validation & deduplication:** Strictly accepts `@rit.edu`, `@g.rit.edu`, and `@mail.rit.edu`. Strips `+tag` aliases and normalizes all three domains so one RIT account cannot verify multiple Discord accounts in the same server (while still allowing a student to verify across multiple RIT servers).
-- **Privacy-first storage:** Plaintext emails are never saved to disk—only peppered **HMAC-SHA256** hashes are stored per server in SQLite.
+- **Privacy-first storage:** Plaintext emails are not saved to disk, only peppered hashes are stored per server in SQLite.
 - **Persistent verification UI:** Verification buttons survive bot restarts without needing to be reposted.
 - **Role lifecycle handling:** Optionally assigns an unverified role on join, removes it upon verification, and automatically restores the verified role if a previously verified member rejoins.
 - **Abuse & rate controls:** 6-digit cryptographic codes, 15-minute expiration, 5 maximum attempts, a 60-second global per-user resend cooldown, and RIT-only restriction on `/testmail`.
@@ -83,13 +83,13 @@ Use this link to invite the bot to your server:
 2. **Configure your server**: run `/verify-setup verified_role:@Verified` (optionally adding `unverified_role` and `log_channel`).
 3. **Test email delivery**: run `/testmail yourname@rit.edu` to confirm codes reach your RIT inbox cleanly.
 4. **Post the verification button**: run `/verify-panel` in your verification channel.
-5. Done! Members can now verify themselves by clicking the button or by running `verify`.
+5. Done! Members can now verify themselves by clicking the button or by running `/verify <email>`.
 
 ---
 
 ## 📝 Commands
 
-Regular members verify directly using the **Verify RIT Email** button posted by `/verify-panel` — no user slash commands are needed.
+Regular members verify directly using the **Verify RIT Email** button posted by `/verify-panel` or by manually running `/verify <email>`
 
 ### ⚙️ Setup & Configuration
 *Requires **Manage Server** permission.*
@@ -99,7 +99,6 @@ Regular members verify directly using the **Verify RIT Email** button posted by 
 | `/verify-setup <verified_role> [unverified_role] [log_channel]` | Configure or update this server's verified role, optional unverified role, and optional log channel |
 | `/verify-panel [channel]` | Post the persistent **Verify RIT Email** embed and button (defaults to the current channel) |
 | `/testmail <email>` | Send a test verification code (`000000`) to an RIT address to verify Mailcow SMTP delivery |
-| `/verify <email>`  | Enables a member to verify through command | 
 
 ### 🛡️ Moderation & Status
 *Requires **Manage Roles** permission.*
@@ -126,7 +125,7 @@ If you want to self-host the bot alongside a local [Mailcow](https://mailcow.ema
 
 ### Docker (Recommended)
 
-The easiest way to self-host is using Docker Compose with the pre-built multi-arch image from GitHub Container Registry.
+The easiest way to self-host is using Docker Compose with the pre-built image from ghcr.
 
 #### 1. Create a directory and download Compose + env template
 ```bash
