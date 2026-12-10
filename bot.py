@@ -138,7 +138,7 @@ class CodeModal(discord.ui.Modal, title="Enter Verification Code"):
 
         if challenge is None:
             await interaction.response.send_message(
-                "No active verification found. Click **Verify RIT Email** to start again.",
+                "No active verification found. Click **Verify RIT Email** or run `/verify` to start again.",
                 ephemeral=True,
             )
             return
@@ -146,7 +146,7 @@ class CodeModal(discord.ui.Modal, title="Enter Verification Code"):
         if time.monotonic() > challenge.expires_at:
             self.bot.pending.pop(key, None)
             await interaction.response.send_message(
-                "That code has expired. Click **Verify RIT Email** to request a new one.",
+                "That code has expired. Click **Verify RIT Email** or run `/verify` to request a new one.",
                 ephemeral=True,
             )
             return
@@ -158,7 +158,7 @@ class CodeModal(discord.ui.Modal, title="Enter Verification Code"):
             if remaining <= 0:
                 self.bot.pending.pop(key, None)
                 await interaction.response.send_message(
-                    "Too many incorrect attempts. Click **Verify RIT Email** to start over.",
+                    "Too many incorrect attempts. Click **Verify RIT Email** or run `/verify` to start over.",
                     ephemeral=True,
                 )
             else:
@@ -238,7 +238,7 @@ class CodeEntryView(discord.ui.View):
         challenge = self.bot.pending.get(key)
         if challenge is None:
             await interaction.response.send_message(
-                "No active verification session. Click **Verify RIT Email** again.",
+                "No active verification session. Click **Verify RIT Email** or run `/verify` again.",
                 ephemeral=True,
             )
             return
@@ -367,29 +367,7 @@ class VerifyPanelView(discord.ui.View):
     async def verify_button(
         self, interaction: discord.Interaction, _: discord.ui.Button[VerifyPanelView]
     ) -> None:
-        if not isinstance(interaction.user, discord.Member) or interaction.guild is None:
-            return
-
-        guild_cfg = await self.bot.db.get_guild_config(interaction.guild.id)
-        if guild_cfg is None:
-            await interaction.response.send_message(
-                "Verification is not configured for this server yet. An admin must run `/verify-setup`.",
-                ephemeral=True,
-            )
-            return
-
-        if await self.bot.db.is_user_verified(interaction.guild.id, interaction.user.id):
-            ok, err = await self.bot.apply_verified_roles(interaction.user, guild_cfg)
-            msg = (
-                "You are already verified — your role has been synced."
-                if ok
-                else f"You are already verified, but role sync failed: {err}"
-            )
-            await interaction.response.send_message(msg, ephemeral=True)
-            return
-
-        await interaction.response.send_modal(EmailModal(self.bot))
-
+        await self.bot.start_verification(interaction)
 
 class VerifyBot(commands.Bot):
     def __init__(self, config: Config) -> None:
@@ -423,6 +401,30 @@ class VerifyBot(commands.Bot):
         except InvalidToken:
             log.warning("Failed to decrypt stored email (check EMAIL_HASH_PEPPER)")
             return "[decryption failed]"
+
+    async def start_verification(self, interaction: discord.Interaction) -> None:
+        if not isinstance(interaction.user, discord.Member) or interaction.guild is None:
+            return
+
+        guild_cfg = await self.db.get_guild_config(interaction.guild.id)
+        if guild_cfg is None:
+            await interaction.response.send_message(
+                "Verification is not configured for this server yet. An admin must run `/verify-setup`.",
+                ephemeral=True,
+            )
+            return
+
+        if await self.db.is_user_verified(interaction.guild.id, interaction.user.id):
+            ok, err = await self.apply_verified_roles(interaction.user, guild_cfg)
+            msg = (
+                "You are already verified — your role has been synced."
+                if ok
+                else f"You are already verified, but role sync failed: {err}"
+            )
+            await interaction.response.send_message(msg, ephemeral=True)
+            return
+
+        await interaction.response.send_modal(EmailModal(self))
 
     def mail_cooldown_remaining(self, user_id: int) -> int:
         last = self.last_mail_sent.get(user_id)
@@ -861,6 +863,14 @@ async def verify_export(interaction: discord.Interaction) -> None:
         file=file,
         ephemeral=True,
     )
+
+@bot.tree.command(
+    name="verify",
+    description="Verify your RIT email address to get access to this server.",
+)
+@app_commands.guild_only()
+async def verify_command(interaction: discord.Interaction) -> None:
+    await bot.start_verification(interaction)
 
 
 if __name__ == "__main__":
